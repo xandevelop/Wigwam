@@ -17,16 +17,26 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
             return line.Command == "cmd" || line.Command == "command";
         }
 
+        // command | <name> { | <formal parameter>[=default] } [# description]
+        // e.g. command | click | target       # Click on a control
         public void Parse(AstBuilder ast, Line line)
         {
-            var args = Scanner.ScanLineArguments(line, new System.Collections.Generic.List<AstFormalParameter> {
-                    new AstFormalParameter { Name = "name" }});
+            string nameBlock = line.Blocks.FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(nameBlock))
+            {
+                ast.AddError(StandardMessages.CommandDefinitionMustSpecifyName(line));
+                return;
+            }
+
+            // Allow both "command | click | ..." and the older "command | name=click | ..." style
+            var nameArg = Scanner.ScanSingleArgument(nameBlock);
+            string name = (ArgumentScanner.NamesMatch(nameArg.Name, "name") ? nameArg.Value : nameBlock).Trim();
 
             AstCommandDefinition astCmd = new AstCommandDefinition
             {
                 SourceCode = line,
 
-                Name = args["name"].Value,
+                Name = name,
                 Description = line.CommentBlock,
             };
 
@@ -34,10 +44,6 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
 
             ast.AddCommandDefinition(astCmd);
         }
-        ArgumentScanner Scanner { get; } = new ArgumentScanner {  AllowExtraArguments = true };
-
-
-
-
+        ArgumentScanner Scanner { get; } = new ArgumentScanner { AllowExtraArguments = true };
     }
 }

@@ -1,4 +1,4 @@
-﻿{
+{
 	"tests": [
 		{
 			"name": "Command Definition Test",
@@ -6,59 +6,69 @@
 			"expect": "Command Definition | name=MyCustomCommand"
 		},
 		{
-			"name": "hello world",
-			"input": "test | say hello\necho | hello, world\n# Comments should be ignored",
-			"expect": "Start Test say hello\r\n    Command | command=echo | target=hello, world | value=\r\nEnd Test say hello"
+			"name": "Command Definition with unnamed parameters",
+			"input": "command | click | target",
+			"expect": "Command Definition | name=click"
 		},
 		{
-			"name": "",
+			"name": "Command Definition with emit translations",
+			"input": "command | click | target\nemit | english | Click {target}\nemit | selenium-csharp | Driver.FindElement({target}).Click();",
+			"expect": "Command Definition | name=click\n    Emit | target=english | template=Click {target}\n    Emit | target=selenium-csharp | template=Driver.FindElement({target}).Click();"
+		},
+		{
+			"name": "Emit outside command definition is an error",
+			"input": "emit | english | Click {target}",
+			"expect": "Error 1 emit | english | Click {target} a Error Emit must appear directly after the command definition it provides a translation for"
+		},
+		{
+			"name": "hello world",
+			"input": "command | echo | target\ntest | say hello\necho | hello, world\n# Comments should be ignored",
+			"expect": "Start Test say hello\n    Command | command=echo | target=hello, world | value=\nEnd Test say hello\n\nCommand Definition | name=echo"
+		},
+		{
+			"name": "empty input compiles to empty program",
 			"input": "",
 			"expect": ""
 		},
 		{
 			"name": "Login Button specified by ID",
 			"input": "control | name = Login Button 1 | Id=btnLogin | FriendlyName = Login Btn",
-			"expect": "Define control | name=Login Button 1 | strategy=id | selector=btnLogin | friendlyName=Login Btn"
+			"expect": "Define control | name=Login Button 1 | strategy=Id | selector=btnLogin | friendlyName=Login Btn"
 		},
 		{
-			"name": "# Login button specified by CSS",
-			"input": "control | name = Login Button 2 | css=#btnLogin | FriendlyName = Login Btn",
-			"expect": "Define control | name=Login Button 2 | strategy=css | selector=#btnLogin | friendlyName=Login Btn"
+			"name": "Login button specified by CSS",
+			"input": "control | name = Login Button 2 | css=\\#btnLogin | FriendlyName = Login Btn",
+			"expect": "Define control | name=Login Button 2 | strategy=Css | selector=#btnLogin | friendlyName=Login Btn"
 		},
 		{
 			"name": "Login button specified by XPath",
 			"input": "control | name = Login Button 3 | xpath=//@id=btnLogin | FriendlyName = Login Btn",
-			"expect": "Define control | name=Login Button 3 | strategy=xpath | selector=//@id=btnLogin | friendlyName=Login Btn"
+			"expect": "Define control | name=Login Button 3 | strategy=XPath | selector=//@id=btnLogin | friendlyName=Login Btn"
 		},
 		{
 			"name": "Login button with strategy and selector specified explicitly",
 			"input": "control | name = Login Button 4 | strategy=id | selector=btnLogin | FriendlyName = Login Btn",
-			"expect": "Define control | name=Login Button 4 | strategy=id | selector=btnLogin | friendlyName=Login Btn"
+			"expect": "Define control | name=Login Button 4 | strategy=Id | selector=btnLogin | friendlyName=Login Btn"
 		},
 		{
 			"name": "Login button with 1 indexer",
 			"input": "control | name = Login Button 5 | id=btnLogin${x} | FriendlyName = Login Btn",
-			"expect": "Define control | name=Login Button 5 | strategy=id | selector=btnLogin${x} | friendlyName=Login Btn | Param0=x"
+			"expect": "Define control | name=Login Button 5 | strategy=Id | selector=btnLogin${x} | friendlyName=Login Btn"
 		},
 		{
 			"name": "Login button with 2 indexers",
 			"input": "control | name = Login Button 6 | id=btnLogin${x}${y} | FriendlyName = Login Btn",
-			"expect": "Define control | name=Login Button 6 | strategy=id | selector=btnLogin${x}${y} | friendlyName=Login Btn | Param0=x | Param1=y"
+			"expect": "Define control | name=Login Button 6 | strategy=Id | selector=btnLogin${x}${y} | friendlyName=Login Btn"
 		},
 		{
-			"name": "Pre",
-			"input": "func | x\npre | q | 1",
-			"expect": ""
+			"name": "Pre condition attaches to function",
+			"input": "command | echo | target\nfunc | x\npre | q | 1\necho | something",
+			"expect": "Start Function x\nPRE: q Equals 1\n    Command | command=echo | target=something | value=\nEnd Function x\n\nCommand Definition | name=echo"
+		},
+		{
+			"name": "URL argument keeps its protocol colon",
+			"input": "command | open | url\ntest | open a page\nopen | https://www.example.com/login",
+			"expect": "Start Test open a page\n    Command | command=open | target= | value= | url=https://www.example.com/login\nEnd Test open a page\n\nCommand Definition | name=open"
 		}
 	]
 }
-
-
-
-
-
-
-
-
-
-

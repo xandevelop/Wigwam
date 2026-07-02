@@ -1,40 +1,51 @@
 ﻿using NUnit.Framework;
-using Xandevelop.Wigwam.Compiler.Scanners;
 using Xandevelop.Wigwam.Compiler.Extensions;
 
 namespace XanDevelop.Wigwam.Tests
 {
+    [TestFixture]
     public class StringSplitterTests
     {
-#warning todo split into proper tests
-        [Test]
-        public void Test()
+        private static readonly char[] Separators = { '=', ':' };
+
+        [TestCase("abc", new[] { "abc" })]
+        [TestCase("abc=def", new[] { "abc", "def" })]
+        [TestCase("abc\\=def=ghi", new[] { "abc=def", "ghi" })]
+        [TestCase("abc\\\\=def", new[] { "abc\\", "def" })]
+        [TestCase("abc:def", new[] { "abc", "def" })]
+        [TestCase("abc\\:def:ghi", new[] { "abc:def", "ghi" })]
+        [TestCase("abc\\\\:def", new[] { "abc\\", "def" })]
+        public void SplitWithEscape_SplitsOnUnescapedSeparators(string input, string[] expected)
         {
-            char[] separators = new char[] { '=', ':' };
-
-            var a = "abc".SplitWithEscape(separators);  //exp abc
-            var b = "abc=def".SplitWithEscape(separators); // abc    def 
-            var c = "abc\\=def=ghi".SplitWithEscape(separators); //  abc=def     ghi
-            var d = "abc\\\\=def".SplitWithEscape(separators); // abc\\     def
-
-            
-            var e = "abc:def".SplitWithEscape(separators);  // abc    def
-            var f = "abc\\:def:ghi".SplitWithEscape(separators); // abc:def    ghi
-            var g = "abc\\\\:def".SplitWithEscape(separators);  // abc\\    def
-
-
-            var h = "abc=def=xyz".SplitWithEscape(separators, 2);      // abc    def=xyz
-            var i = "abc=def:xyz".SplitWithEscape(separators, 2);      // abc    def:xyz
-            var j = "abc\\=def=ghi:q".SplitWithEscape(separators, 2);  // abc=def   ghi:q
-            var k = "abc\\\\=def:q:q".SplitWithEscape(separators, 2);  // abc\\    def:q:q
-            var l = "abc:def:q:q".SplitWithEscape(separators, 2);      // abc      def:q:q
-            var m = "abc\\:def:ghi:q=q".SplitWithEscape(separators, 2);// abc:def     ghi:q=q
-            var n = "abc\\\\:def:q:q".SplitWithEscape(separators, 2);  // abc\\      def:q:q
-
-            var x = "abc".SplitWithEscape(separators, 2);  //exp abc
-
-            ;
+            Assert.AreEqual(expected, input.SplitWithEscape(Separators));
         }
 
+        [TestCase("abc=def=xyz", new[] { "abc", "def=xyz" })]
+        [TestCase("abc=def:xyz", new[] { "abc", "def:xyz" })]
+        [TestCase("abc\\=def=ghi:q", new[] { "abc=def", "ghi:q" })]
+        [TestCase("abc\\\\=def:q:q", new[] { "abc\\", "def:q:q" })]
+        [TestCase("abc:def:q:q", new[] { "abc", "def:q:q" })]
+        [TestCase("abc\\:def:ghi:q=q", new[] { "abc:def", "ghi:q=q" })]
+        [TestCase("abc", new[] { "abc" })]
+        public void SplitWithEscape_WithCount2_OnlySplitsOnce(string input, string[] expected)
+        {
+            Assert.AreEqual(expected, input.SplitWithEscape(Separators, 2));
+        }
+
+        [Test]
+        public void Split2_ReturnsBothParts()
+        {
+            var (part0, part1) = "name=value".Split2(':', '=');
+            Assert.AreEqual("name", part0);
+            Assert.AreEqual("value", part1);
+        }
+
+        [Test]
+        public void Split2_NoSeparator_SecondPartIsNull()
+        {
+            var (part0, part1) = "just a value".Split2(':', '=');
+            Assert.AreEqual("just a value", part0);
+            Assert.IsNull(part1);
+        }
     }
 }

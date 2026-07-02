@@ -22,9 +22,9 @@ namespace Xandevelop.Wigwam.Ast
 
         public override IAstStatement CopyWithNewConditions(Dictionary<string, string> conditions)
         {
-            //throw new System.Exception("Dont think this should be used?");
-#warning seems this IS used but still probably shouldn't be...
+            // Used when a function is duplicated to satisfy a different set of preconditions.
             return new AstCommand { Command = this.Command, Arguments = this.Arguments, Description = this.Description,
+                CommandDefinition = this.CommandDefinition,
                 SourceCode = this.SourceCode
             };
         }

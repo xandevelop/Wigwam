@@ -2,90 +2,169 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Newtonsoft.Json;
-using Xandevelop.Wigwam.Ast;
-using Xandevelop.Wigwam.Compiler.Parsers;
-using Xandevelop.Wigwam.Outputs.TargetLanguages;
+using Xandevelop.Wigwam.Compiler;
+using Xandevelop.Wigwam.OutputTargets;
 
 namespace Xandevelop.Wigwam.Outputs
 {
+    // The wigwam cross-compiler command line.
+    //
+    //   wigwam <script.stpp> [--target <name>]... [--out <directory>] [--lib <library.stpp>]...
+    //
+    // Targets are pluggable: each output target renders commands through the "emit" translations
+    // declared in the script's own libraries, so the tool has no knowledge of any command.
     class Program
     {
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
-            string target = args[0];
-            string fileName = args[1];
-            
+            string inputFile = null;
+            var targetNames = new List<string>();
+            var libraryFiles = new List<string>();
+            string outDir = null;
 
-            var c = Compiler.Compiler.DefaultCompiler();
-            var ast = c.Compile(fileName);
-
-            if (ast.compileErrors.Any())
+            #region Parse arguments
+            for (int i = 0; i < args.Length; i++)
             {
-                foreach(var x in ast.compileErrors)
+                switch (args[i])
                 {
-                    Console.WriteLine(x.Text);
+                    case "--target":
+                    case "-t":
+                        if (i + 1 >= args.Length) return Usage("--target requires a value");
+                        targetNames.Add(args[++i]);
+                        break;
+                    case "--lib":
+                    case "-l":
+                        if (i + 1 >= args.Length) return Usage("--lib requires a value");
+                        libraryFiles.Add(args[++i]);
+                        break;
+                    case "--out":
+                    case "-o":
+                        if (i + 1 >= args.Length) return Usage("--out requires a value");
+                        outDir = args[++i];
+                        break;
+                    case "--help":
+                    case "-h":
+                        return Usage(null);
+                    default:
+                        if (inputFile != null) return Usage($"Unexpected argument '{args[i]}'");
+                        inputFile = args[i];
+                        break;
                 }
             }
-            else
+
+            if (inputFile == null) return Usage("No input file specified");
+            if (!File.Exists(inputFile)) return Usage($"Input file not found: {inputFile}");
+            if (targetNames.Count == 0) targetNames.Add("english");
+            #endregion
+
+            // Compile the script (plus any libraries) to the AST
+            var compiler = Compiler.Compiler.DefaultCompiler();
+            foreach (var lib in libraryFiles)
             {
-                // Translate to plain English and SIDE first
-                if(target == "english")
+                if (!File.Exists(lib)) return Usage($"Library file not found: {lib}");
+                compiler.AddLibraryFile(Path.GetFullPath(lib));
+            }
+
+            var (ast, compileMessages) = compiler.Compile(Path.GetFullPath(inputFile));
+
+            bool anyErrors = ReportMessages(compileMessages);
+            if (anyErrors)
+            {
+                Console.Error.WriteLine("Compile failed.");
+                return 1;
+            }
+
+            // Cross-compile to each requested target
+            foreach (var targetName in targetNames)
+            {
+                var target = FindTarget(targetName);
+                if (target == null)
                 {
-                    ast.ast.ToEnglish();
+                    Console.Error.WriteLine($"Unknown target '{targetName}'.  Known targets: {string.Join(", ", KnownTargets().Select(x => x.Name))}");
+                    return 1;
                 }
-                if(target == "side")
+
+                var result = target.Emit(ast);
+                if (ReportMessages(result.Messages))
                 {
-                    ToSide(ast.ast);
+                    Console.Error.WriteLine($"Emit failed for target '{target.Name}'.");
+                    return 1;
+                }
+
+                if (outDir == null)
+                {
+                    Console.WriteLine($"===== {target.Name} =====");
+                    Console.WriteLine(result.Output);
+                }
+                else
+                {
+                    Directory.CreateDirectory(outDir);
+                    string fileName = Path.GetFileNameWithoutExtension(inputFile) + "." + SafeName(target.Name) + target.FileExtension;
+                    string outPath = Path.Combine(outDir, fileName);
+                    File.WriteAllText(outPath, result.Output);
+                    Console.WriteLine($"{target.Name} -> {outPath}");
                 }
             }
 
-            Console.ReadLine();
+            return 0;
         }
 
-        private static void ToSide(Ast.AstProgram program)
+        static IEnumerable<TargetBase> KnownTargets()
         {
-            var side = new SIDE();
-            var result = side.ToSide(program);
-            var json = JsonConvert.SerializeObject(result);
-            File.WriteAllText(@"C:\Wigwam\V2\Xan.Wigwam\out.side", json);
-            ;
+            yield return new EnglishTarget();
+            yield return new CSharpSeleniumTarget();
+            yield return new TypeScriptPlaywrightTarget();
+            yield return new SeleneseSideTarget();
         }
 
-        
-    }
-    
-
-    static class Exn
-    {
-        public static void ToEnglish(this Ast.AstProgram program)
+        static TargetBase FindTarget(string name)
         {
-            Compiler.ProgramVisitor programVisitor = new Compiler.ProgramVisitor();
-
-            programVisitor.Command += OnCommand;
-            programVisitor.EndTest += (object sender, AstTest t) => { Console.WriteLine("*** End of test ***\n"); };
-            programVisitor.StartTest += (object sender, AstTest t) => { Console.WriteLine("*** Start test \"" + t.Name + "\" ***"); };
-
-            programVisitor.VisitDepthFirst(program);
-        }
-
-
-        private static void OnCommand(object sender, AstCommand e)
-        {
-            switch(e.Command)
+            var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                case "echo":
-                    Console.WriteLine($"  Print \"{e.Target}\" to the console");
-                    break;
-                default:
-                    Console.WriteLine(e.Command + " " + e.Target ?? "" + " " + e.Value ?? "");
-                    break;
-
-            }
+                { "csharp", "selenium-csharp" },
+                { "selenium", "selenium-csharp" },
+                { "typescript", "playwright-typescript" },
+                { "playwright", "playwright-typescript" },
+                { "side", "selenese" },
+            };
+            if (aliases.TryGetValue(name, out var canonical)) name = canonical;
+            return KnownTargets().FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
+        static bool ReportMessages(IEnumerable<CompileMessage> messages)
+        {
+            bool anyErrors = false;
+            foreach (var m in messages)
+            {
+                Console.Error.WriteLine($"{m.MessageType}: {m.Text}");
+                if (m.SourceFile != null) Console.Error.WriteLine($"    at {m.SourceFile} line {m.SourceLineNumber}: {m.SourceLine}");
+                if (m.MessageType == CompileMessageType.Error) anyErrors = true;
+            }
+            return anyErrors;
+        }
 
+        static string SafeName(string s) => string.Concat(s.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '-'));
+
+        static int Usage(string error)
+        {
+            if (error != null) Console.Error.WriteLine("Error: " + error);
+            Console.WriteLine(@"Wigwam cross-compiler
+
+Usage:
+  wigwam <script.stpp> [options]
+
+Options:
+  --target, -t <name>   Output target (repeatable).  Default: english.
+                        Built in: english, selenium-csharp, playwright-typescript, selenese
+  --lib, -l <file>      Library file compiled before the script (repeatable).
+                        Alternatively use 'include | path' inside the script.
+  --out, -o <dir>       Write generated files to this directory instead of stdout.
+  --help, -h            Show this help.
+
+Examples:
+  wigwam Examples/Login/LoginTests.stpp --target english
+  wigwam Examples/Login/LoginTests.stpp -t selenium-csharp -t playwright-typescript -o build");
+            return error == null ? 0 : 2;
+        }
     }
 }

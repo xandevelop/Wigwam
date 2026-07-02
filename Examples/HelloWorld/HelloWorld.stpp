@@ -1,0 +1,17 @@
+# The smallest self-contained Wigwam script.
+#
+# Wigwam has no built-in commands, so even "say" is declared right here, together with
+# how it cross-compiles to each target.  Normally command definitions live in a shared
+# library (see Examples/StandardLibrary/web.stpp) and scripts just "include" it.
+#
+# Try it:
+#   dotnet run --project Xandevelop.Wigwam.Outputs -- Examples/HelloWorld/HelloWorld.stpp -t english -t selenium-csharp -t playwright-typescript -t selenese
+
+command | say | message                       # Print a message to the test log
+	emit | english | Say {message}
+	emit | selenium-csharp | TestContext.WriteLine({message});
+	emit | playwright-typescript | console.log({message});
+	emit | selenese | echo | {message}
+
+test | hello world                            # The traditional first test
+	say | Hello, World!

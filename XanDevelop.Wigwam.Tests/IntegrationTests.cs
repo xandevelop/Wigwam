@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json;
@@ -11,94 +12,61 @@ using Xandevelop.Wigwam.Compiler;
 
 namespace XanDevelop.Wigwam.Tests
 {
+    // Runs every TestCases/*.stpp file through the compiler and compares a dump of the
+    // resulting program against the matching *.stpp.expected file, plus the same again for
+    // the inline cases in TestCases/tests.json.
     public class IntegrationTestsFromFile
     {
-        //[TestCaseSource(nameof(TestCases))]
+        [TestCaseSource(nameof(TestCases))]
         public void GeneralTest(TestCase testCase)
         {
-            
             var fileReader = new FileReader();
             var compiler = Compiler.DefaultCompiler();
             compiler.FileReader = fileReader;
             var output = compiler.Compile(testCase.FileName);
 
-            StringBuilder actual = new StringBuilder();
-            foreach(var err in output.compileErrors)
-            {
-                string file = new System.IO.FileInfo(err.SourceFile).Name;
-                actual.AppendLine($"Error {err.SourceLineNumber} {err.SourceLine} {file} {err.MessageType} {err.Text}");
-            }
-
-            var programVisitor = new TestVisitor(actual);
-
-            programVisitor.VisitBreadthFirst(output.ast);
-            string actString = actual.ToString().TrimEnd('\r', '\n');
-            string expString = testCase.Expect.TrimEnd('\r', '\n');
-
-            Assert.AreEqual(expString, actString);
+            AssertProgramDumpMatches(testCase.Expect, output.ast, output.compileErrors);
         }
-
-         
 
         public static IEnumerable TestCases()
         {
             var result = new List<TestCaseData>();
-            var files = System.IO.Directory.GetFiles(System.IO.Directory.GetCurrentDirectory() + @"/TestCases", "*", System.IO.SearchOption.AllDirectories);
+            var files = Directory.GetFiles(Path.Combine(Directory.GetCurrentDirectory(), "TestCases"), "*.stpp", SearchOption.AllDirectories);
 
-            foreach (var f in files.Where(x => !x.Contains(".expected")))
+            foreach (var f in files)
             {
                 var exp = f + ".expected";
-                if (!System.IO.File.Exists(exp)) throw new System.Exception("Expected doesn't exist");
+                if (!File.Exists(exp)) throw new Exception($"Expected file doesn't exist for test case {f}");
 
                 var tcd = new TestCaseData(new TestCase
                 {
                     FileName = f,
-                    Expect = System.IO.File.ReadAllText(exp)
-                }).SetName("Test: " + new System.IO.FileInfo(f).Name);
+                    Expect = File.ReadAllText(exp)
+                }).SetName("Test: " + new FileInfo(f).Name);
                 result.Add(tcd);
             }
 
-            if (result.Count == 0) throw new Exception();
-
-            //result.Add(new TestCaseData (new TestCase { FileName = "Default", Expect = "" }));
+            if (result.Count == 0) throw new Exception("No file test cases found");
             return result;
         }
-
-
 
         [TestCaseSource(nameof(JsonTestCases))]
         public void JsonTest(JsonTestCase testCase)
         {
-
             var fileReader = new MockFileReader("a", testCase.Input);
             var compiler = Compiler.DefaultCompiler();
-            compiler.BreakOnError = true;
             compiler.FileReader = fileReader;
             var output = compiler.Compile("a");
 
-            StringBuilder actual = new StringBuilder();
-            foreach (var err in output.compileErrors)
-            {
-                string file = new System.IO.FileInfo(err.SourceFile).Name;
-                actual.AppendLine($"Error {err.SourceLineNumber} {err.SourceLine} {file} {err.MessageType} {err.Text}");
-            }
-
-            var programVisitor = new TestVisitor(actual);
-
-            programVisitor.VisitBreadthFirst(output.ast);
-            string actString = actual.ToString().TrimEnd('\r', '\n');
-            string expString = testCase.Expect.TrimEnd('\r', '\n');
-
-            Assert.AreEqual(expString, actString);
+            AssertProgramDumpMatches(testCase.Expect, output.ast, output.compileErrors);
         }
 
         public static IEnumerable JsonTestCases()
         {
             var result = new List<TestCaseData>();
-            string curdir = System.IO.Directory.GetCurrentDirectory();
-            var file = curdir + @"\TestCases\tests.json";
-            
-            string content = System.IO.File.ReadAllText(file);
+            var file = Path.Combine(Directory.GetCurrentDirectory(), "TestCases", "tests.json");
+
+            string content = File.ReadAllText(file);
             JsonTestCaseCollection caseList = JsonTestCaseCollection.FromJson(content);
 
             foreach (var f in caseList.Tests)
@@ -107,11 +75,29 @@ namespace XanDevelop.Wigwam.Tests
                 result.Add(tcd);
             }
 
-            if (result.Count == 0) throw new Exception();
-
-            //result.Add(new TestCaseData (new TestCase { FileName = "Default", Expect = "" }));
+            if (result.Count == 0) throw new Exception("No json test cases found");
             return result;
         }
+
+        internal static void AssertProgramDumpMatches(string expected, AstProgram program, IEnumerable<CompileMessage> compileErrors)
+        {
+            StringBuilder actual = new StringBuilder();
+            foreach (var err in compileErrors)
+            {
+                string file = new FileInfo(err.SourceFile).Name;
+                actual.AppendLine($"Error {err.SourceLineNumber} {err.SourceLine} {file} {err.MessageType} {err.Text}");
+            }
+
+            var programVisitor = new TestVisitor(actual);
+            programVisitor.VisitBreadthFirst(program);
+
+            string actString = Normalise(actual.ToString());
+            string expString = Normalise(expected);
+
+            Assert.AreEqual(expString, actString);
+        }
+
+        private static string Normalise(string s) => s.Replace("\r\n", "\n").TrimEnd('\r', '\n');
 
         public class JsonTestCaseCollection
         {
@@ -123,7 +109,6 @@ namespace XanDevelop.Wigwam.Tests
         [DebuggerDisplay("{Name}")]
         public class JsonTestCase
         {
-
             [JsonProperty("name")]
             public string Name { get; set; }
 
@@ -151,18 +136,19 @@ namespace XanDevelop.Wigwam.Tests
 
             protected override void Visitor_Command(object sender, AstCommand e)
             {
-                Result.AppendLine($"    Command | command={e.Command} | target={e.Target} | value={e.Value}");
+                string extraArgs = string.Concat(
+                    e.Arguments.Collection
+                        .Where(x => x.Name != null && x.Name != "target" && x.Name != "value")
+                        .Select(x => $" | {x.Name}={x.Value}"));
+                Result.AppendLine($"    Command | command={e.Command} | target={e.Target} | value={e.Value}{extraArgs}");
             }
 
             protected override void Visitor_CommandDefinition(object sender, AstCommandDefinition e)
             {
-                if (e.SourceFile == "(no source file)")
+                Result.AppendLine($"Command Definition | name={e.Name}");
+                foreach (var t in e.Translations)
                 {
-                    // Built in command - don't emit
-                }
-                else
-                {
-                    Result.AppendLine($"Command Definition | name={e.Name}");
+                    Result.AppendLine($"    Emit | target={t.Target} | template={t.Template}");
                 }
             }
 
@@ -173,7 +159,8 @@ namespace XanDevelop.Wigwam.Tests
 
             protected override void Visitor_EndFunction(object sender, AstFunction e)
             {
-                Result.AppendLine($"End Function {e.Name}\r\n");
+                Result.AppendLine($"End Function {e.Name}");
+                Result.AppendLine();
             }
 
             protected override void Visitor_EndFunctionCall(object sender, AstFunctionCall e)
@@ -183,7 +170,8 @@ namespace XanDevelop.Wigwam.Tests
 
             protected override void Visitor_EndTest(object sender, AstTest e)
             {
-                Result.AppendLine($"End Test {e.Name}\r\n");
+                Result.AppendLine($"End Test {e.Name}");
+                Result.AppendLine();
             }
 
             protected override void Visitor_StartFunction(object sender, AstFunction e)

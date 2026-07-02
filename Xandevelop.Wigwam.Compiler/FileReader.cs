@@ -24,13 +24,11 @@ namespace Xandevelop.Wigwam.Compiler
             else
             {
                 string originDir = new FileInfo(originAbsPath).DirectoryName;
-                var result = Path.Combine(originDir, relPath);
 
-                // Use backslash instead of forward slash:
-                // 1. when we compare paths C:\A\B\C.test is the same as C:/A/B/C.test as far as reprocessing or not is concerned
-                // 2. backslash is normally used for absolute directories on Windows (we're not supporting unix etc right now)
-                // 3. forward slash indicates this might be a relative path or a URL, but it's not.
-                result = result.Replace("/", "\\");
+                // Scripts may use either separator; normalise to the platform's so that path
+                // comparison (for include-once tracking) and file access work on Windows and unix alike.
+                relPath = relPath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+                var result = Path.GetFullPath(Path.Combine(originDir, relPath));
 
                 if (FileExists(result)) return result;
                 else return null;

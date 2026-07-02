@@ -1,0 +1,80 @@
+# Wigwam Web Standard Library
+# ===========================
+#
+# Wigwam has NO built-in commands.  Every command a script can use is declared in a library
+# like this one, together with how it translates ("emit") into each supported target language.
+# That means:
+#   - nothing about Wigwam is tied to Selenium, Playwright, or even web browsers;
+#   - when the next great test framework appears, you write a new column of emit lines
+#     instead of rewriting your tests;
+#   - teams can add their own commands (or whole libraries for other tools) without
+#     touching the compiler.
+#
+# Template placeholders:
+#   {param}          the argument, rendered in the target's default style
+#                    (string literal in code targets; controls become selectors, e.g. By.Id(...))
+#   {param:raw}      the argument verbatim (numbers, code fragments)
+#   {param:literal}  force a string literal even for controls
+#   {{ and }}        literal braces, for target code that itself needs braces
+#   \#               a literal hash (otherwise # starts a comment)
+
+command | open | url                                    # Open a page in the browser
+	emit | english | Open the browser at {url}
+	emit | selenium-csharp | Driver.Navigate().GoToUrl({url});
+	emit | playwright-typescript | await page.goto({url});
+	emit | selenese | open | {url}
+
+command | click | target                                # Click on a control
+	emit | english | Click {target}
+	emit | selenium-csharp | Driver.FindElement({target}).Click();
+	emit | playwright-typescript | await page.locator({target}).click();
+	emit | selenese | click | {target}
+
+command | type | target | value                         # Type a value into a control
+	emit | english | Type {value} into {target}
+	emit | selenium-csharp | Driver.FindElement({target}).SendKeys({value});
+	emit | playwright-typescript | await page.locator({target}).fill({value});
+	emit | selenese | type | {target} | {value}
+
+command | echo | message                                # Write a message to the test log
+	emit | english | Note: {message}
+	emit | selenium-csharp | TestContext.WriteLine({message});
+	emit | playwright-typescript | console.log({message});
+	emit | selenese | echo | {message}
+
+command | pause | milliseconds = 1000                   # Pause the test (prefer wait for element visible)
+	emit | english | Pause for {milliseconds:raw} milliseconds
+	emit | selenium-csharp | System.Threading.Thread.Sleep({milliseconds:raw});
+	emit | playwright-typescript | await page.waitForTimeout({milliseconds:raw});
+	emit | selenese | pause | {milliseconds}
+
+command | wait for element visible | element | timeout = 30000     # Wait until a control is visible
+	emit | english | Wait until {element} is visible
+	emit | selenium-csharp | new WebDriverWait(Driver, TimeSpan.FromMilliseconds({timeout:raw})).Until(d => d.FindElement({element}).Displayed);
+	emit | playwright-typescript | await page.locator({element}).waitFor({{ state: 'visible', timeout: {timeout:raw} }});
+	emit | selenese | waitForElementVisible | {element} | {timeout}
+
+command | assert url contains | text                    # Check the browser is on the expected page
+	emit | english | Check that the page address contains {text}
+	emit | selenium-csharp | Assert.That(Driver.Url, Does.Contain({text}));
+	emit | playwright-typescript | expect(page.url()).toContain({text});
+	# (no selenese translation - if you compile a script that uses this command to the
+	#  selenese target, the compiler reports exactly which emit line is missing)
+
+command | assert title | title                          # Check the page title
+	emit | english | Check that the page title is {title}
+	emit | selenium-csharp | Assert.That(Driver.Title, Is.EqualTo({title}));
+	emit | playwright-typescript | await expect(page).toHaveTitle({title});
+	emit | selenese | assertTitle | {title}
+
+command | assert element visible | element              # Check a control is visible on the page
+	emit | english | Check that {element} is shown
+	emit | selenium-csharp | Assert.That(Driver.FindElement({element}).Displayed, Is.True);
+	emit | playwright-typescript | await expect(page.locator({element})).toBeVisible();
+	emit | selenese | assertElementPresent | {element}
+
+command | assert element text | element | text          # Check a control contains the expected text
+	emit | english | Check that {element} says {text}
+	emit | selenium-csharp | Assert.That(Driver.FindElement({element}).Text, Does.Contain({text}));
+	emit | playwright-typescript | await expect(page.locator({element})).toContainText({text});
+	emit | selenese | assertText | {element} | {text}

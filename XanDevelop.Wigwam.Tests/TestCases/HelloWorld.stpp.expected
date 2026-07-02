@@ -1,3 +1,5 @@
-﻿Start Test say hello
+Start Test say hello
     Command | command=echo | target=hello, world | value=
 End Test say hello
+
+Command Definition | name=echo

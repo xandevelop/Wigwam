@@ -1,4 +1,6 @@
-﻿test | i can log in
+command | echo | target
+
+test | i can log in
 open login page
 submit form
 

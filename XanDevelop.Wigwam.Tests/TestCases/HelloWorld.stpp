@@ -1,3 +1,5 @@
-﻿test | say hello
+command | echo | target
+
+test | say hello
 echo | hello, world
 # Comments should be ignored

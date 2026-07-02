@@ -1,0 +1,9 @@
+command | click | target        # Click on a control
+	emit | english | Click {target}
+	emit | selenium-csharp | Driver.FindElement({target}).Click();
+	emit | selenese | click | {target}
+
+test | click something
+click | ${Big Red Button}
+
+control | Big Red Button | id = redbtn | friendly name = the big red button

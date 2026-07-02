@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Xandevelop.Wigwam.Ast;
 using Xandevelop.Wigwam.Compiler.Extensions;
 
@@ -17,12 +16,12 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
 
         public static implicit operator ArgumentDataOrError(List<AstArgument> data) => new ArgumentDataOrError { ArgumentData = data };
         public static implicit operator ArgumentDataOrError(List<ArgumentError> errors) => new ArgumentDataOrError { ArgumentErrors = errors };
-        
+
         public AstArgument this[string name]
         {
             get
             {
-                return ArgumentData.FirstOrDefault(x => x.Name == name);
+                return ArgumentData.FirstOrDefault(x => ArgumentScanner.NamesMatch(x.Name, name));
             }
         }
     }
@@ -45,9 +44,13 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
         // Consider making static?
         public ArgumentDataOrError ScanLineArguments(Line line, params AstFormalParameter[] expectedArguments)
         {
-            var actualArgs = ScanArgumentsInLineOrder(line);
-
             var expectedArgumentsList = expectedArguments.ToList(); // Avoid multiple enumeration
+
+            // A block only counts as a named argument ("name = value") when the name matches an expected
+            // parameter.  Otherwise the whole block is the value - so free text and URLs may contain ':' or '='
+            // without being misread, e.g. "open | https://example.com".
+            var knownNames = new HashSet<string>(expectedArgumentsList.Where(x => x.Name != null).Select(x => Normalise(x.Name)));
+            var actualArgs = ScanArgumentsInLineOrder(line, knownNames);
 
             List<ArgumentError> errors = new List<ArgumentError>();
 
@@ -64,7 +67,7 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
 
                 if (arg == null && exp.IsRequired)
                 {
-                    errors.Add(new ArgumentError { Name = "Required argument not found" });
+                    errors.Add(new ArgumentError { Name = $"Required argument '{exp.Name}' not found" });
                     continue;
                 }
 
@@ -92,13 +95,14 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
                 }
                 else if (arg.Name == null && allowUnnamed)
                 {
-                    // Ag is in correct position but isn't named - so derive it from param location instead
+                    // Arg is in correct position but isn't named - so derive it from param location instead
                     arg.Name = exp.Name;
                 }
 
-                if (arg.Name == exp.Name)
+                if (NamesMatch(arg.Name, exp.Name))
                 {
                     // Correct location, no args have been out of sequence
+                    arg.Name = exp.Name; // Canonical spelling, so later lookups match
                     result.Add(arg);
                     exp.Matched = true;
                 }
@@ -106,15 +110,16 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
                 {
                     // Incorrect location - may or may not be ok...
                     allowUnnamed = false; // From now on, it's not ok to rely only on argument location
-                    exp = expectedArgumentsList.FirstOrDefault(q => q.Name == arg.Name && !q.Matched);
+                    exp = expectedArgumentsList.FirstOrDefault(q => NamesMatch(q.Name, arg.Name) && !q.Matched);
 
                     if (exp == null)
                     {
-                        errors.Add(new ArgumentError { Name = "Expected argument not found" + arg.ValueString });
+                        errors.Add(new ArgumentError { Name = $"Unexpected argument '{arg.Name}'" });
                         continue;
                     }
                     else
                     {
+                        arg.Name = exp.Name;
                         result.Add(arg);
                         exp.Matched = true;
                     }
@@ -124,7 +129,7 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
             // If we got to here without exception, any remaining unmatched args will not be required and will have default values.
             foreach (var e in expectedArgumentsList.Where(x => !x.Matched))
             {
-                if (e.IsRequired) errors.Add(new ArgumentError { Name = "Required arg not supplied" });
+                if (e.IsRequired) errors.Add(new ArgumentError { Name = $"Required argument '{e.Name}' not supplied" });
                 else result.Add(e.GenerateDefaultArg());
             }
 
@@ -135,26 +140,50 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
         public AstArgument ScanSingleArgument(string argumentString)
         {
             var partsNameAndValue = SplitNameValue(argumentString);
-            return new AstArgument { Name = partsNameAndValue.Name, ValueString = partsNameAndValue.Value };
+            return new AstArgument { Name = partsNameAndValue.Name?.Trim(), ValueString = partsNameAndValue.Value };
         }
 
-        private List<AstArgument> ScanArgumentsInLineOrder(Line line)
+        private AstArgument ScanSingleArgument(string argumentString, HashSet<string> knownNames)
+        {
+            var parts = SplitNameValue(argumentString);
+            if (parts.Name == null)
+            {
+                return new AstArgument { Name = null, ValueString = parts.Value };
+            }
+
+            bool nameIsKnown = knownNames.Contains(Normalise(parts.Name));
+            if (nameIsKnown || AllowExtraArguments)
+            {
+                return new AstArgument { Name = parts.Name.Trim(), ValueString = parts.Value?.Trim() };
+            }
+
+            // Looked like "name = value" but the name isn't a parameter of this command/function,
+            // so treat the whole block as a plain unnamed value.
+            return new AstArgument { Name = null, ValueString = argumentString };
+        }
+
+        private List<AstArgument> ScanArgumentsInLineOrder(Line line, HashSet<string> knownNames)
         {
             List<AstArgument> result = new List<AstArgument>();
             foreach (var b in line.Blocks)
             {
-                result.Add(ScanSingleArgument(b));
+                result.Add(ScanSingleArgument(b, knownNames));
             }
             return result;
         }
 
-        [Obsolete("Use List.SafeGet")]
-        private T SafeGet<T>(List<T> list, int ix)
+        // Argument/parameter names match ignoring case and whitespace, so "FriendlyName" == "friendly name".
+        public static bool NamesMatch(string a, string b)
         {
-            if (list.Count > ix) return list[ix];
-            return default(T); // null, probably
+            if (a == null || b == null) return a == b;
+            return Normalise(a) == Normalise(b);
         }
- 
+
+        private static string Normalise(string name)
+        {
+            if (name == null) return null;
+            return new string(name.Where(c => !char.IsWhiteSpace(c)).ToArray()).ToLowerInvariant();
+        }
 
         private (string Name, string Value) SplitNameValue(string s)
         {
@@ -170,12 +199,13 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
             }
         }
 
-        
+
         private int Max(int a, int b) => a > b ? a : b;
 
         public List<AstArgument> ScanLineArgumentsWithoutContext(Line line)
         {
-            return ScanArgumentsInLineOrder(line)
+            return line.Blocks
+                .Select(x => ScanSingleArgument(x))
                 .Select(x => new AstArgument { Name = x.Name, Value = x.ValueString })
                 .ToList();
         }

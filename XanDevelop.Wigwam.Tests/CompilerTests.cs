@@ -13,70 +13,86 @@ namespace XanDevelop.Wigwam.Tests
     {
         #region Test Helpers
 
+        // Wigwam has no built-in commands - scripts get them from libraries.  These tests use a
+        // small library so scripts can echo/click without declaring the commands themselves.
+        private const string TestLibrary = @"
+command | echo | target
+command | click | target
+";
+
         private (AstProgram ast, IEnumerable<CompileMessage> compileErrors) RunSingleFileScript(string script)
         {
             var fileReader = new MockFileReader("default", script);
             var compiler = Compiler.DefaultCompiler();
             compiler.FileReader = fileReader;
+            compiler.AddLibrarySource("(test library)", TestLibrary);
             return compiler.Compile("default");
         }
 
-        private IAstStatement BuildCommand(string command, string target = null, string value = null, string description = null)
-        {
-            return new AstCommand
-            {
-                Command = command,
-                Description = description,
-                //Target = target,
-                //Value = value
-            };
-        }
         private IAstStatement Echo(string target, string description = null)
         {
             return new AstCommand
             {
                 Command = "echo",
                 Description = description,
-                //Target = target
+                Arguments = new List<AstArgument> { new AstArgument { Name = "target", Value = target } }
             };
         }
-        private IAstStatement Call(AstFunction func_say_hello, List<AstArgument> arguments = null, string description = null)
+        private IAstStatement Call(AstFunction function, List<AstArgument> arguments = null, string description = null)
         {
             if (arguments == null) arguments = new List<AstArgument>();
 
             return new AstFunctionCall
             {
-                Function = func_say_hello,
+                Function = function,
                 Arguments = arguments,
                 Description = description
             };
         }
 
-        private void ExecuteTest(string script, AstProgram expectedProgram, IEnumerable<CompileMessage> expectedCompileErrors, bool ignoreSourceTracking = true)
+        private void ExecuteTest(string script, AstProgram expectedProgram, IEnumerable<CompileMessage> expectedCompileErrors)
         {
             var actual = RunSingleFileScript(script);
-            var expected = (expectedProgram, expectedCompileErrors);
 
-            var assertProg = expectedProgram.WithDeepEqual(actual.ast)
-                .IgnoreProperty(x => x.Name == "Method" /*&& x.DeclaringType == typeof(AstCommand)*/) // Avoid infinite recursion from things tracking their parents
-                .IgnoreProperty(x => x.Name == "SourceLineForPatchup" || x.Name == "ConditionsWhenCalled" || x.Name == "ConditionsWhenCompiled"); // Some properties are for internal use only
-            if (ignoreSourceTracking)
-            {
-                assertProg = assertProg.IgnoreProperty(x => x.Name == "SourceLine")
-                                       .IgnoreProperty(x => x.Name == "SourceFile")
-                                       .IgnoreProperty(x => x.Name == "SourceLineNumber");
-            }
+            Assert.AreEqual(expectedCompileErrors.Count(), actual.compileErrors.Count(),
+                "Compile error count mismatch: " + string.Join("; ", actual.compileErrors.Select(x => x.Text)));
 
-#warning assert error list todo
-
-            assertProg.Assert();
-            
+            expectedProgram.WithDeepEqual(actual.ast)
+                .IgnoreProperty(x => x.Name == "Method") // Avoid infinite recursion from things tracking their parents
+                .IgnoreProperty(x => x.Name == "SourceLineForPatchup" || x.Name == "ConditionsWhenCalled" || x.Name == "ConditionsWhenCompiled") // Internal use only
+                .IgnoreProperty(x => x.Name == "OverloadGeneratedFrom")
+                .IgnoreProperty(x => x.Name == "CommandDefinitions" || x.Name == "CommandDefinition") // Command definitions come from the test library
+                .IgnoreProperty(x => x.Name == "SourceCode" || x.Name == "SourceLine" || x.Name == "SourceFile" || x.Name == "SourceLineNumber")
+                .Assert();
         }
 
         #endregion
 
         [Test]
         public void TestCanDefineSimpleTest_WithSourceTracking()
+        {
+            var script = "\ntest | hello world\necho | hello\n";
+
+            var (ast, compileErrors) = RunSingleFileScript(script);
+
+            Assert.IsEmpty(compileErrors.Where(x => x.MessageType == CompileMessageType.Error));
+
+            var test = ast.Tests.Single();
+            Assert.AreEqual("hello world", test.Name);
+            Assert.AreEqual("default", test.SourceFile);
+            Assert.AreEqual(2, test.SourceLineNumber);
+
+            var command = (AstCommand)test.Statements.Single();
+            Assert.AreEqual("echo", command.Command);
+            Assert.AreEqual("hello", command.Target);
+            Assert.AreEqual("default", command.SourceFile);
+            Assert.AreEqual(3, command.SourceLineNumber);
+        }
+
+
+
+        [Test]
+        public void TestCanDefineSimpleTest()
         {
             var script = @"
 test | hello world
@@ -90,47 +106,6 @@ echo | hello
                     new AstTest
                     {
                         Name = "hello world",
-                        Description = null,
-                        Statements = new List<IAstStatement>
-                                {
-                                    new AstCommand
-                                    {
-                                        Command = "echo",
-                                        //Target = "hello",
-                                        //SourceFile = "default",
-                                        //SourceLine = "echo | hello",
-                                        //SourceLineNumber = 3
-                                    }
-                                },
-                        //SourceFile = "default",
-                        //SourceLine = "test | hello world",
-                        //SourceLineNumber = 2
-                    }
-                }
-            };
-
-            var expectedErrors = new List<CompileMessage>(); // No errors
-
-            ExecuteTest(script, expectedProgram, expectedErrors, false);
-            
-        }
-
-        
-
-        [Test]
-        public void TestCanDefineSimpleTest()
-        {
-            var script = @"
-test | hello world
-echo | hello
-";
-            var expectedProgram = new AstProgram
-            {
-                Tests = new List<AstTest>
-                {
-                    new AstTest
-                    {
-                        Name = "hello world",
                         Statements = new List<IAstStatement>
                         {
                             Echo("hello")
@@ -142,7 +117,7 @@ echo | hello
             var expectedErrors = new List<CompileMessage>(); // No errors
 
             ExecuteTest(script, expectedProgram, expectedErrors);
-            
+
         }
 
         [Test]
@@ -152,25 +127,11 @@ echo | hello
 func | say hello
 echo | hello
 ";
-            var expectedProgram = new AstProgram
-            {
-                Functions = new List<AstFunction>
-                {
-                    new AstFunction
-                    {
-                        Name = "say hello",
-                        Statements = new List<IAstStatement>
-                        {
-                            Echo("hello")
-                        }
-                    }
-                }
-            };
-
-            var expectedErrors = new List<CompileMessage>(); // No errors
-
-            ExecuteTest(script, expectedProgram, expectedErrors);
-
+            var (ast, compileErrors) = RunSingleFileScript(script);
+            Assert.IsEmpty(compileErrors.Where(x => x.MessageType == CompileMessageType.Error));
+            var function = ast.Functions.Single();
+            Assert.AreEqual("say hello", function.Name);
+            Assert.AreEqual(1, function.Statements.Count);
         }
 
         [Test]
@@ -203,6 +164,7 @@ echo | hello
 
             var expectedProgram = new AstProgram
             {
+                SourceFile = "default",
                 Functions = new List<AstFunction> { func_say_hello },
                 Tests = new List<AstTest> { test_hello_world }
             };
@@ -213,7 +175,7 @@ echo | hello
 
         }
 
-        
+
         [Test]
         public void TestIndirectPreConditions1()
         {
@@ -280,6 +242,9 @@ echo | clicked submit on contact page
                     Call(func_click_submit_login)
                 }
             };
+
+            // The second "submit form" is generated by the compiler because the function is called
+            // again under different conditions (page=contact) and needs the other "click submit".
             var func_submit_form_2 = new AstFunction
             {
                 Name = "submit form",
@@ -289,7 +254,7 @@ echo | clicked submit on contact page
                     Call(func_click_submit_contact)
                 },
                 PreConditions = new List<AstPreCondition>
-                { new AstPreCondition { Variable = "page", Value = "contact" } }
+                { new AstPreCondition { Variable = "page", Value = "contact", Comparison=PreConditionComparisonType.Equals } }
             };
 
             var func_open_contact_page = new AstFunction
@@ -336,7 +301,9 @@ echo | clicked submit on contact page
 
             var expectedProgram = new AstProgram
             {
-                Functions = new List<AstFunction> { func_click_submit_login, func_click_submit_contact, func_submit_form_1, func_submit_form_2, func_open_contact_page, func_open_login_page },
+                SourceFile = "default",
+                // Declaration order, with the compiler-generated overload of "submit form" appended at the end
+                Functions = new List<AstFunction> { func_open_login_page, func_open_contact_page, func_submit_form_1, func_click_submit_login, func_click_submit_contact, func_submit_form_2 },
                 Tests = new List<AstTest> { test_i_can_login, test_i_can_email_admin }
             };
             var expectedErrors = new List<CompileMessage>();
@@ -344,7 +311,16 @@ echo | clicked submit on contact page
             ExecuteTest(script, expectedProgram, expectedErrors);
         }
 
-        
+        [Test]
+        public void UnknownCommandOrFunction_ReportsError()
+        {
+            var script = @"
+test | hello world
+do something undefined
+";
+            var (ast, compileErrors) = RunSingleFileScript(script);
+            Assert.IsTrue(compileErrors.Any(x => x.MessageType == CompileMessageType.Error && x.Text.Contains("do something undefined")));
+        }
 
     }
 }

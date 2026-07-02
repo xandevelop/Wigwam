@@ -20,7 +20,7 @@ namespace Xandevelop.Wigwam.Ast
         {
             get
             {
-                return Collection.FirstOrDefault(x => x.Name.ToLower().Trim() == name.ToLower().Trim());
+                return Collection.FirstOrDefault(x => Compiler.Scanners.ArgumentScanner.NamesMatch(x.Name, name));
             }
         }
 

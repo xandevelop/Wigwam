@@ -21,7 +21,7 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
         public AstFormalParameter ScanSingleParameter(string parameterString)
         {
             var partsNameAndValue = SplitNameValue(parameterString);
-            return new AstFormalParameter { Name = partsNameAndValue.Name, DefaultValue = partsNameAndValue.Value };
+            return new AstFormalParameter { Name = partsNameAndValue.Name?.Trim(), DefaultValue = partsNameAndValue.Value?.Trim() };
         }
 
         private (string Name, string Value) SplitNameValue(string s)

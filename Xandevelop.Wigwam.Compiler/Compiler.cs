@@ -1,13 +1,12 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Xandevelop.Wigwam.Ast;
 using Xandevelop.Wigwam.Compiler.Parsers;
-using Xandevelop.Wigwam.Compiler.Parsers.SecondPass;
 using Xandevelop.Wigwam.Compiler.Scanners;
 
 namespace Xandevelop.Wigwam.Compiler
 {
-    
+
     // Convert file(s) to AST
     public class Compiler
     {
@@ -19,19 +18,12 @@ namespace Xandevelop.Wigwam.Compiler
         public static Compiler DefaultCompiler()
         {
             Compiler c = new Compiler();
-            c.BuiltInCommandList = new List<BuiltInCommandSignature> {
-                ("click", ("target", ParamType.Selector)),
-                ("type", ("target", ParamType.Selector), ("value", ParamType.String)),
-                ("echo", ("target", ParamType.String)),
-                ("open", ("url", ParamType.Url)),
-                ("store", ("value", ParamType.String), ("into", ParamType.Variable)),
-                ("pause", ("time", ParamType.Time)),
-                ("wait for element visible", ("element", ParamType.Selector), ("timeout", ParamType.Time))
 
-            };
+            // Note: no commands (click, type, echo, ...) are built in.  All commands are declared in
+            // Wigwam source files - typically a standard library brought in with "include", or via
+            // AddLibraryFile/AddLibrarySource - together with their translations to each target language.
 
             c.LineParsers = new List<ILineParser>();
-            //c.LineParsers.Add(new CommandParser()); // click, echo, screenshot, speak, assert, verify, store
             c.LineParsers.Add(new InstructionParser());
             c.LineParsers.Add(new TestDeclarationParser());
             c.LineParsers.Add(new FunctionDeclarationParser());
@@ -39,31 +31,46 @@ namespace Xandevelop.Wigwam.Compiler
             c.LineParsers.Add(new PostConditionParser());
             c.LineParsers.Add(new ControlDeclarationParser());
             c.LineParsers.Add(new CommandDefinitionParser());
-            
-            //c.LineParsers.Add(new VariableDeclarationParser()); // Maybe?
-
-            // I've not decided if these are really a good idea or not yet... They may be superficially done with commands?
-            //c.LineParsers.Add(new IfBlockParser());
-            //c.LineParsers.Add(new WhileBlockParser());
-            //c.LineParsers.Add(new EndBlockParser());
+            c.LineParsers.Add(new EmitParser());
 
             return c;
         }
-
-        public List<BuiltInCommandSignature> BuiltInCommandList { get; set; } = new List<BuiltInCommandSignature>();
 
         public IFileReader FileReader { get; set; } = new FileReader();
 
         public List<ILineParser> LineParsers { get; set; } = new List<ILineParser>();
         private List<ILineParser> OrderedLineParsers => LineParsers.OrderBy(x => x.OrderNumber).ThenBy(x => x.Name).ToList();
 
+        #region Libraries
+
+        // Library files are compiled before the main file, so scripts don't have to "include" them explicitly.
+        private List<string> LibraryFiles { get; } = new List<string>();
+        public void AddLibraryFile(string path) => LibraryFiles.Add(path);
+
+        // Library sources let hosts (tests, web fiddles) provide library code without a file system.
+        private List<(string Name, string Content)> LibrarySources { get; } = new List<(string, string)>();
+        public void AddLibrarySource(string name, string content) => LibrarySources.Add((name, content));
+
+        #endregion
+
         public (AstProgram ast, IEnumerable<CompileMessage> compileErrors) Compile(string filePath)
         {
+            ProcessedPaths.Clear();
+
             AstBuilder astBuilder = new AstBuilder(filePath);
             astBuilder.BreakOnError = this.BreakOnError;
 
-            astBuilder.AddCommandDefinitions(BuiltInCommandList);
-            
+            foreach (var lib in LibrarySources)
+            {
+                ProcessedPaths.Add(lib.Name);
+                FirstPassContent(lib.Name, lib.Content, astBuilder);
+            }
+            foreach (var lib in LibraryFiles)
+            {
+                if (ProcessedPaths.Contains(lib)) continue;
+                ProcessedPaths.Add(lib);
+                FirstPass(lib, astBuilder);
+            }
 
             FirstPass(filePath, astBuilder);
             SecondPass(astBuilder);
@@ -77,10 +84,13 @@ namespace Xandevelop.Wigwam.Compiler
         // WARNING: Recursive
         private void FirstPass(string filePath, AstBuilder astBuilder)
         {
-            
-            
+            FirstPassContent(filePath, FileReader.ReadAllText(filePath), astBuilder);
+        }
+
+        private void FirstPassContent(string filePath, string fileContent, AstBuilder astBuilder)
+        {
             FileScanner fileScanner = new FileScanner();
-            List<Line> lines = fileScanner.ReadLines(filePath, FileReader.ReadAllText(filePath));
+            List<Line> lines = fileScanner.ReadLines(filePath, fileContent);
 
             foreach (Line line in lines)
             {
@@ -129,7 +139,7 @@ namespace Xandevelop.Wigwam.Compiler
                     }
                 }
             }
-            
+
         }
 
         private void SecondPass(AstBuilder astBuilder)
@@ -138,17 +148,11 @@ namespace Xandevelop.Wigwam.Compiler
             // but since functions may be declared AFTER they're used, we can't determine if they're valid until all files are fully read.
             // So second pass just goes over what is in the builder and verifies anything that needed the full context to determine validity.
 
-            //FunctionPatchupParser fpp = new FunctionPatchupParser();
-            //fpp.Parse(astBuilder);
-
             FunctionPatchup fp = new FunctionPatchup();
             fp.Parse(astBuilder);
-
-            //VariablePatchup vp = new VariablePatchup();
-            //vp.Parse(astBuilder);
         }
 
-        
+
     }
 
 

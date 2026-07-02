@@ -4,3 +4,8 @@
 /Xandevelop.Wigwam.Compiler/Todo.todo
 /Xandevelop.Wigwam.sln.DotSettings.user
 /.idea/
+# NuGet packages and generated output
+/packages/
+/build/
+*.user
+*.side

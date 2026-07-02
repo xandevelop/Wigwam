@@ -41,8 +41,21 @@ namespace Xandevelop.Wigwam.Compiler
         public static string FunctionSignatureNotFound_MultiplePossibility_ArgumentsIncorrect(Line l) => $"Function {l.Command} could not be matched.  Ambiguous invocation.  There are multiple functions that might match, but the compiler cannot work out which one you mean.  Change the parameters or preconditions of the functions so it is clearer which one you are trying to use.";
 
         public static string FunctionSignatureNotFound_MultiplePossibility_PreConditionsNotMet(Line l) => $"Function {l.Command} could not be matched.  Ambiguous invocation.  There are multiple functions that might match, but the compiler cannot work out which one you mean.  Change the parameters or preconditions of the functions so it is clearer which one you are trying to use.";
-        public static string FunctionSignatureNotFound_MultiplePossibility_TooManyPreconditionMatches(Line l) => "too many matches";
-#warning write better error message
+        public static string FunctionSignatureNotFound_MultiplePossibility_TooManyPreconditionMatches(Line l) => $"Function {l.Command} could not be matched.  Ambiguous invocation.  More than one overload matches the current preconditions.  Change the parameters or preconditions of the functions so it is clearer which one you are trying to use.";
+
+        public static string CommandDefinitionMustSpecifyName(Line l) => "Command definition must specify a name, e.g. command | click | target";
+
+        public static string TestMustSpecifyName(Line l) => "Test must specify a name, e.g. test | I can log in";
+        public static string FunctionMustSpecifyName(Line l) => "Function must specify a name, e.g. func | open the login page";
+
+        public static string UnrecognisedSelectorStrategy(Line l, string strategy) => $"Selector strategy '{strategy}' not recognised.  Options are xpath, id, css.";
+        public static string SelectorAlreadySet(Line l) => "Control declares more than one selector.  Use exactly one of xpath, id, css or strategy+selector.";
+        public static string ControlMustSpecifySelector(Line l) => "Control must specify a selector, e.g. control | My Button | id=btnMine";
+
+        public static string EmitOutsideOfCommandDefinition(Line l) => "Emit must appear directly after the command definition it provides a translation for";
+        public static string EmitMustSpecifyTarget(Line l) => "Emit must specify a target language, e.g. emit | english | Click {target}";
+        public static string EmitMustSpecifyTemplate(Line l) => "Emit must specify a template, e.g. emit | english | Click {target}";
+        public static string EmitDuplicateTarget(Line l, string command, string target) => $"Command '{command}' already has a translation for target '{target}'";
     }
 
     public static class StringExn

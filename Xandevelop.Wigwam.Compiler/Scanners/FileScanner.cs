@@ -26,15 +26,16 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
 
                 if (!String.IsNullOrEmpty(lineTrimmed) && !lineTrimmed.StartsWith("#"))
                 {
-                    string lineWithoutComment;
-
-                    var partsLineAndComment = lineTrimmed.Split(new[] { '#' }, 2).ToList();
-                    switch (partsLineAndComment.Count)
+                    // Split code from trailing comment at the first unescaped '#' ("\#" is a literal '#')
+                    string lineWithoutComment = lineTrimmed;
+                    int commentIx = IndexOfUnescapedHash(lineTrimmed);
+                    if (commentIx >= 0)
                     {
-                        case 1: lineWithoutComment = lineTrimmed; break;
-                        case 2: lineWithoutComment = partsLineAndComment[0]; curLine.CommentBlock = partsLineAndComment[1].Trim(); break;
-                        default: throw new Exception("Line part length invalid");
+                        lineWithoutComment = lineTrimmed.Substring(0, commentIx);
+                        curLine.CommentBlock = lineTrimmed.Substring(commentIx + 1).Trim();
                     }
+                    lineWithoutComment = lineWithoutComment.Replace("\\#", "#").TrimEnd();
+                    curLine.LineWithoutComment = lineWithoutComment;
 
                     var partsWithoutComment = lineWithoutComment.Split('|').Select(x => x.Trim()).ToList();
                     curLine.Command = partsWithoutComment.First();
@@ -49,5 +50,13 @@ namespace Xandevelop.Wigwam.Compiler.Scanners
             return result;
         }
 
+        private static int IndexOfUnescapedHash(string s)
+        {
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] == '#' && (i == 0 || s[i - 1] != '\\')) return i;
+            }
+            return -1;
+        }
     }
 }

@@ -25,7 +25,10 @@ namespace Xandevelop.Wigwam.Compiler
         public bool CurrentMethodIsFunction => CurrentMethod is AstFunction;
 
         public List<IAstMethod> AllMethods { get; set; } = new List<IAstMethod>();
-        
+
+        // The command definition currently being declared, so that following "emit" lines can attach translations to it.
+        public AstCommandDefinition CurrentCommandDefinition { get; set; }
+
         #endregion
 
         #region Build/Add Methods
@@ -58,6 +61,7 @@ namespace Xandevelop.Wigwam.Compiler
             // Note: we don't add line tracking info here because we *may* add a test or function or whatever from a line other than the one we're currently on
             // So there's more boilerplate code living in the ILineParsers, but it's more flexible for future.
             CurrentMethod = astTest;
+            CurrentCommandDefinition = null;
             Program.Tests.Add(astTest);
             AllMethods.Add(astTest);
         }
@@ -77,13 +81,14 @@ namespace Xandevelop.Wigwam.Compiler
             // Can't do Statements = method.Statements - we need a value copy, not a reference copy.
             foreach(var s in method.Statements)
             {
-                if (s is AstFunctionCall)
+                if (s is AstFunctionCall || s is AstUnresolvedCall)
                 {
-                    func.Statements.Add(new AstUnresolvedCall(method, s.SourceCode, conditionsWhenCalled));
+                    // Note: the unresolved call must belong to the NEW function, so that when the second
+                    // pass resolves it, it patches the duplicate's statements - not the original's.
+                    func.Statements.Add(new AstUnresolvedCall(func, s.SourceCode, conditionsWhenCalled));
                 }
                 else
                 {
-                    // old code
                     func.Statements.Add(s.CopyWithNewConditions(conditionsWhenCalled));
                 }
             }
@@ -109,17 +114,10 @@ namespace Xandevelop.Wigwam.Compiler
             return func;
         }
 
-        internal void AddCommandDefinitions(List<BuiltInCommandSignature> builtInCommandList)
-        {
-            foreach (var c in builtInCommandList)
-            {
-                AddCommandDefinition(c.ToCommandDefinition());
-            }
-        }
-
         public void AddFunction(AstFunction astFunction)
         {
             CurrentMethod = astFunction;
+            CurrentCommandDefinition = null;
             Program.Functions.Add(astFunction);
             AllMethods.Add(astFunction);
         }
@@ -127,12 +125,14 @@ namespace Xandevelop.Wigwam.Compiler
         internal void AddControlDeclaration(AstControlDeclaration control)
         {
             CurrentMethod = null;
+            CurrentCommandDefinition = null;
             Program.Controls.Add(control);
-            
+
         }
         internal void AddCommandDefinition(AstCommandDefinition astCmd)
         {
             CurrentMethod = null;
+            CurrentCommandDefinition = astCmd;
             Program.CommandDefinitions.Add(astCmd);
         }
 

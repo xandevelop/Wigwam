@@ -1,0 +1,36 @@
+# Login page test suite
+# ======================
+#
+# This file is the business-readable layer: a product owner can review these tests for
+# coverage without reading any code.  Each step is either a function implemented by QA in
+# LoginPage.stpp, or a command from the standard library.
+#
+# Try it:
+#   dotnet run --project Xandevelop.Wigwam.Outputs -- Examples/Login/LoginTests.stpp -t english
+#   dotnet run --project Xandevelop.Wigwam.Outputs -- Examples/Login/LoginTests.stpp -t selenium-csharp -t playwright-typescript -o build
+
+include | LoginPage.stpp
+
+test | I can log on with correct credentials
+	open the login page
+	input username and password | Username = bob@example.com | Password = alligator1
+	click the log in button
+	check that I am on the home page
+
+test | I cannot log on with the wrong password
+	open the login page
+	input username and password | Username = bob@example.com | Password = wrong-password
+	click the log in button
+	check that the wrong username or password message is shown
+	check that I am still on the login page
+
+test | I cannot log on with no credentials
+	open the login page
+	click the log in button
+	check that the wrong username or password message is shown
+	check that I am still on the login page
+
+test | Forgotten password takes me to the password reminder page
+	open the login page
+	click the forgotten password link
+	check that I am on the forgotten password page

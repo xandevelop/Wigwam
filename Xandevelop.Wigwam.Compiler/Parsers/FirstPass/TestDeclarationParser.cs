@@ -18,10 +18,16 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
 
         public void Parse(AstBuilder ast, Line line)
         {
+            if (string.IsNullOrWhiteSpace(line.Blocks.FirstOrDefault()))
+            {
+                ast.AddError(StandardMessages.TestMustSpecifyName(line));
+                return;
+            }
+
             AstTest astTest = new AstTest
             {
                 SourceCode = line,
-                                
+
                 Name = line.Blocks.First(),
                 Description = line.CommentBlock,
                 Statements = new List<IAstStatement>()

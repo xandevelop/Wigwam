@@ -1,2 +1,11 @@
-﻿test | I can say hello
-	echo | Hello, world
+# The smallest Wigwam script.  Wigwam has no built-in commands - even "say" is
+# declared here, together with how it cross-compiles to each target language.
+
+command | say | message                       # Print a message to the test log
+	emit | english | Say {message}
+	emit | selenium-csharp | TestContext.WriteLine({message});
+	emit | playwright-typescript | console.log({message});
+	emit | selenese | echo | {message}
+
+test | hello world
+	say | Hello, World!

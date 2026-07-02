@@ -1,4 +1,4 @@
-﻿Start Test i can log in
+Start Test i can log in
     Start Func Call open login page
     End Func Call open login page
     Start Func Call submit form
@@ -42,3 +42,5 @@ PRE: page Equals contact
     Start Func Call click submit
     End Func Call click submit
 End Function submit form
+
+Command Definition | name=echo

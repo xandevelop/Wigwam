@@ -1,0 +1,54 @@
+# Login page implementation
+# ==========================
+#
+# This file is the QA-owned layer: it implements the English-like steps used by
+# LoginTests.stpp in terms of standard library commands (click, type, ...) and the
+# controls on the page.  It is written in the same language as the tests - no C#,
+# TypeScript or Gherkin step definitions required.
+#
+# Pre and post conditions describe which page each step needs/leaves you on; the compiler
+# uses them to check that test flows make sense at compile time, before anything runs.
+
+include | ../StandardLibrary/web.stpp
+
+func | open the login page
+	open | https://www.example.com/login
+	wait for element visible | ${Username Box}
+	post | Current Page | Login
+
+func | input username and password | Username | Password
+	pre | Current Page | Login
+	type | ${Username Box} | ${Username}
+	type | ${Password Box} | ${Password}
+
+func | click the log in button
+	pre | Current Page | Login
+	click | ${Log In Button}
+
+func | click the forgotten password link
+	pre | Current Page | Login
+	click | ${Forgotten Password Link}
+
+func | check that I am on the home page
+	assert url contains | /home
+	post | Current Page | Home
+
+func | check that I am still on the login page
+	assert url contains | /login
+
+func | check that the wrong username or password message is shown
+	assert element visible | ${Error Message}
+	assert element text | ${Error Message} | Wrong username or password
+
+func | check that I am on the forgotten password page
+	assert url contains | /forgottenpassword
+	post | Current Page | Forgotten Password
+
+# Controls - change these selectors to match your own login page.
+# Friendly names are what the business-readable English output shows.
+
+control | Username Box             | id = username                                        | friendly name = the username box
+control | Password Box             | id = password                                        | friendly name = the password box
+control | Log In Button            | xpath = //button[@type='submit']                     | friendly name = the log in button
+control | Forgotten Password Link  | xpath = //a[contains(text(),'Forgotten password')]   | friendly name = the forgotten password link
+control | Error Message            | css = .login-error                                   | friendly name = the error message box

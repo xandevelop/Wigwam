@@ -57,14 +57,24 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
             if (selectorArgument.ValueString != null)
             {
                 strategy = Map(strategyArgument.ValueString);
+                if (strategy == null)
+                {
+                    ast.AddError(StandardMessages.UnrecognisedSelectorStrategy(line, strategyArgument.ValueString));
+                    return;
+                }
                 selectorValue = selectorArgument.ValueString;
+            }
+            else if (Map(strategyArgument.ValueString) == null && strategyArgument.ValueString != null)
+            {
+                // Control | name:abc | someselector - a bare selector landed in the strategy position; assume xpath.
+                strategy = Ast.SelectorStrategy.XPath;
+                selectorValue = strategyArgument.ValueString;
             }
             if (xpathArgument.ValueString != null)
             {
                 if (strategy != null || selectorValue != null)
                 {
-#warning review error code
-                    ast.AddError("Selector/Strategy already set");
+                    ast.AddError(StandardMessages.SelectorAlreadySet(line));
                     return;
                 }
                 strategy = Ast.SelectorStrategy.XPath;
@@ -74,8 +84,7 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
             {
                 if (strategy != null || selectorValue != null)
                 {
-#warning review error code
-                    ast.AddError("Selector/Strategy already set");
+                    ast.AddError(StandardMessages.SelectorAlreadySet(line));
                     return;
                 }
                 strategy = Ast.SelectorStrategy.Id;
@@ -85,20 +94,23 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
             {
                 if (strategy != null || selectorValue != null)
                 {
-#warning review error code
-                    ast.AddError("Selector/Strategy already set");
+                    ast.AddError(StandardMessages.SelectorAlreadySet(line));
                     return;
                 }
                 strategy = Ast.SelectorStrategy.Css;
                 selectorValue = cssArgument.ValueString;
             }
 
-#warning todo sub-read selector vars
+            if (selectorValue == null || strategy == null)
+            {
+                ast.AddError(StandardMessages.ControlMustSpecifySelector(line));
+                return;
+            }
 
             Ast.AstControlDeclaration control = new Ast.AstControlDeclaration
             {
                 SourceCode = line,
-                
+
                 Name = nameArgument.ValueString,
                 FriendlyName = friendlyNameArgument.ValueString,
                 Strategy = strategy.Value,
@@ -110,14 +122,14 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
         }
 
 
-        private Xandevelop.Wigwam.Ast.SelectorStrategy Map(string s)
+        private Xandevelop.Wigwam.Ast.SelectorStrategy? Map(string s)
         {
-            switch (s)
+            switch (s?.Trim().ToLowerInvariant())
             {
                 case "xpath": return Ast.SelectorStrategy.XPath;
                 case "id": return Ast.SelectorStrategy.Id;
                 case "css": return Ast.SelectorStrategy.Css;
-                default: throw new Exception();
+                default: return null;
             }
         }
     }

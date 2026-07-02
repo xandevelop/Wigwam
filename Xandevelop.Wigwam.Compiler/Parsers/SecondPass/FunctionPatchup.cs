@@ -16,7 +16,17 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
                 Dictionary<string, string> currentConditions = new Dictionary<string, string>();
                 ParseStatements(ast, null /*curr func null because this is a test not func*/, test.Statements, currentConditions);
             }
-#warning todo what about functions that haven't been called
+
+            // Functions that were never called still get their commands resolved (commands don't
+            // depend on preconditions), so tooling can inspect them and typos are still reported.
+            // Function calls inside them stay unresolved - without a call site we don't know the conditions.
+            foreach (var function in ast.Program.Functions.ToList())
+            {
+                foreach (var callStatement in function.Statements.Where(x => x is AstUnresolvedCall).Cast<AstUnresolvedCall>().ToList())
+                {
+                    TryResolveAsCommand(ast, callStatement);
+                }
+            }
         }
 
         ArgumentScanner argScanner = new ArgumentScanner();
@@ -26,32 +36,7 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
             foreach (var callStatement in statements.Where(x => x is AstUnresolvedCall).Cast<AstUnresolvedCall>().ToList())
             {
                 // Maybe this is really a command we haven't recognised sooner?  Note: commands MUST NOT have same names as functions.
-                var commandDefinition = ast.Program.FindCommandDefinition(callStatement.SourceLineForPatchup.Command);
-                if (commandDefinition != null)
-                {
-                    var args = argScanner.ScanLineArguments(callStatement.SourceCode, commandDefinition.FormalParameters);
-                    if (args.IsError) { ast.AddArgumentErrors(args.ArgumentErrors); return; }
-                    var arguments = args.ArgumentData;
-                    //callStatement.Command = new AstCommand
-                    //{
-                    //    SourceCode = callStatement.SourceCode,
-                    //    Command = callStatement.SourceCode.Command,
-                    //    Description = callStatement.SourceCode.CommentBlock,
-                    //    Arguments = arguments, //callStatement.ContextFreeArguments,
-                    //    CommandDefinition = commandDefinition
-                    //};
-
-                    ast.Replace(callStatement, new AstCommand
-                    {
-                        SourceCode = callStatement.SourceCode,
-                        Command = callStatement.SourceCode.Command,
-                        Description = callStatement.SourceCode.CommentBlock,
-                        Arguments = arguments, //callStatement.ContextFreeArguments,
-                        CommandDefinition = commandDefinition
-                    });
-
-                    continue;
-                }
+                if (TryResolveAsCommand(ast, callStatement)) continue;
 
                 var signature = FindBestSignature(ast, callStatement, currentConditions);
                 if (signature == null)
@@ -81,6 +66,28 @@ namespace Xandevelop.Wigwam.Compiler.Parsers
                 }
             }
 
+        }
+
+        // If the unresolved call is actually a use of a defined command, replace it with an AstCommand.
+        // Returns true when the statement was a command (even if its arguments had errors).
+        private bool TryResolveAsCommand(AstBuilder ast, AstUnresolvedCall callStatement)
+        {
+            var commandDefinition = ast.Program.FindCommandDefinition(callStatement.SourceLineForPatchup.Command);
+            if (commandDefinition == null) return false;
+
+            ast.CurrentLine = callStatement.SourceCode;
+            var args = argScanner.ScanLineArguments(callStatement.SourceCode, commandDefinition.FormalParameters);
+            if (args.IsError) { ast.AddArgumentErrors(args.ArgumentErrors); return true; }
+
+            ast.Replace(callStatement, new AstCommand
+            {
+                SourceCode = callStatement.SourceCode,
+                Command = callStatement.SourceCode.Command,
+                Description = callStatement.SourceCode.CommentBlock,
+                Arguments = args.ArgumentData,
+                CommandDefinition = commandDefinition
+            });
+            return true;
         }
 
         private bool DictionariesSame(Dictionary<string, string> x, Dictionary<string, string> y)

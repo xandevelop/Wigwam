@@ -1,4 +1,6 @@
-﻿test | as a user I can say hello
+command | echo | target
+
+test | as a user I can say hello
 say hello
 
 func | say hello

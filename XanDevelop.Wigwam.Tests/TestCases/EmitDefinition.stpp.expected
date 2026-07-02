@@ -1,0 +1,9 @@
+Start Test click something
+    Command | command=click | target=${Big Red Button} | value=
+End Test click something
+
+Command Definition | name=click
+    Emit | target=english | template=Click {target}
+    Emit | target=selenium-csharp | template=Driver.FindElement({target}).Click();
+    Emit | target=selenese | template=click | {target}
+Define control | name=Big Red Button | strategy=Id | selector=redbtn | friendlyName=the big red button

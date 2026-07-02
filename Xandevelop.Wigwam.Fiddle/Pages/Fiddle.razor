@@ -1,28 +1,24 @@
 ﻿@page "/{FiddleId}"
 @page "/"
 @inject HttpClient Http
- 
+@using Xandevelop.Wigwam.Compiler
+@using Xandevelop.Wigwam.Ast
+
 <PageTitle>WigWam Fiddle</PageTitle>
 
 <CodeInput Code="@invalue" FormattedCode="@FormattedCode" OnCodeChanged="(x)=>HandleCodeChanged(x)" />
 
-@*<div class="csharp code">
-<textarea id="in" @oninput="@(ui => { invalue = (string)ui.Value; })" style="width:100%" value="@invalue" spellcheck="false" placeholder="Enter some code" />
-
-    
-</div>*@
-
 <button class="btn btn-primary" @onclick="Comp">Compile</button>
- 
+
 <div class="container">
 <ul class="nav nav-tabs">
     <li class="active nav-item"><button data-toggle="tab" class="nav-link active"  href="#output">Errors</button></li>
     <li class="nav-item"><button class="nav-link"  data-toggle="tab" href="#english">English</button></li>
+    <li class="nav-item"><button class="nav-link"  data-toggle="tab" href="#csharp">C# + Selenium</button></li>
+    <li class="nav-item"><button class="nav-link"  data-toggle="tab" href="#typescript">TS + Playwright</button></li>
     <li class="nav-item"><button class="nav-link"  data-toggle="tab" href="#side">SIDE</button></li>
-    <li class="nav-item"><button class="nav-link"  data-toggle="tab" href="#csharp">C#</button></li>
     <li class="nav-item"><button class="nav-link"  data-toggle="tab" href="#debug">Debug</button></li>
   </ul>
-  @*add disabled to anchor classes when compile errors...*@
   <div class="tab-content">
     <div id="output" class="tab-pane fade in active show" aria-selected="true">
       <pre>@Errors</pre>
@@ -30,11 +26,14 @@
     <div id="english" class="tab-pane fade">
       <pre>@EnglishResult</pre>
     </div>
-    <div id="side" class="tab-pane fade">
-      TODO SIDE
-    </div>
     <div id="csharp" class="tab-pane fade">
-      TODO C#
+      <pre>@CSharpResult</pre>
+    </div>
+    <div id="typescript" class="tab-pane fade">
+      <pre>@TypeScriptResult</pre>
+    </div>
+    <div id="side" class="tab-pane fade">
+      <pre>@SideResult</pre>
     </div>
     <div id="debug" class="tab-pane fade">
       <pre>@DebugResult</pre>
@@ -52,9 +51,7 @@
         {
             try
             {
-                //string loadedScript = await Http.GetStringAsync("sample-data/" + FiddleId + ".stpp");
-                string uri = "https://raw.githubusercontent.com/xandevelop/Wigwam/main/Xandevelop.Wigwam.Outputs/Samples/" + FiddleId + ".stpp";
-                string loadedScript = await Http.GetStringAsync(uri);
+                string loadedScript = await Http.GetStringAsync("sample-data/" + FiddleId + ".stpp");
                 invalue = loadedScript;
             }
             catch
@@ -67,11 +64,14 @@
         Loaded = true;
     }
 
-    string invalue { get; set; } 
+    string invalue { get; set; } = "";
 
-    string Errors { get; set; }
-    string EnglishResult { get; set; }
-    string DebugResult { get; set; }
+    string Errors { get; set; } = "";
+    string EnglishResult { get; set; } = "";
+    string CSharpResult { get; set; } = "";
+    string TypeScriptResult { get; set; } = "";
+    string SideResult { get; set; } = "";
+    string DebugResult { get; set; } = "";
 
 
 
@@ -86,7 +86,7 @@
     private void FormatCode(string code)
     {
         string result = "";
-        var lines = code.Split("\n");
+        var lines = (code ?? "").Split("\n");
 
         foreach(var l in lines)
         {
@@ -114,61 +114,39 @@
 
         var result = RunSingleFileScript(script);
 
+        Errors = ""; EnglishResult = ""; CSharpResult = ""; TypeScriptResult = ""; SideResult = ""; DebugResult = "";
 
-        EnglishResult = "";
         if (result.compileErrors == null || result.compileErrors.Count() == 0)
         {
-            // Compiled ok so set result
-            Errors = ""; DebugResult = "";
-
-            EnglishResult = new OutputTargets.English().ToEnglish(result.ast);
-            //ToEnglish(result.ast);
+            EnglishResult = Emit(new OutputTargets.EnglishTarget(), result.ast);
+            CSharpResult = Emit(new OutputTargets.CSharpSeleniumTarget(), result.ast);
+            TypeScriptResult = Emit(new OutputTargets.TypeScriptPlaywrightTarget(), result.ast);
+            SideResult = Emit(new OutputTargets.SeleneseSideTarget(), result.ast);
             DebugResult = new OutputTargets.DebugString().ToDebugString(result.ast);
+            if (Errors == "") Errors = "(no errors)";
         }
         else
         {
-            
-
             Errors = result.compileErrors.Select(x => $"Line {x.SourceLineNumber}: {x.Text}").Aggregate((x,y) => x + Environment.NewLine + y);
             EnglishResult = "Errors in script - see \"Errors\" for details";
             DebugResult = Errors;
         }
+    }
 
-        
-        
+    string Emit(OutputTargets.TargetBase target, AstProgram program)
+    {
+        var result = target.Emit(program);
+        foreach (var m in result.Messages)
+        {
+            Errors += $"{target.Name}: {m.MessageType}: {m.Text}{Environment.NewLine}";
+        }
+        return result.Output;
     }
 
     void Comp()
     {
         Comp(invalue);
     }
-
-	//private  void ToEnglish(Ast.AstProgram program)
- //       {
- //           ProgramVisitor programVisitor = new ProgramVisitor();
-
- //           programVisitor.Command += OnCommand;
- //           programVisitor.EndTest += (object sender, Ast.AstTest t) => { EnglishResult += "*** End of test ***" +Environment.NewLine; };
- //           programVisitor.StartTest += (object sender, Ast.AstTest t) => { EnglishResult +=  "*** Start test \"" + t.Name + "\" ***"+Environment.NewLine; };
-
- //           programVisitor.VisitDepthFirst(program);
- //       }
-
-
- //       private  void OnCommand(object sender, Ast.AstCommand e)
- //       {
- //           switch(e.Command)
- //           {
- //               case "echo":
- //                    EnglishResult += $"  Print \"{e.Target}\" to the console"+Environment.NewLine;
- //                   break;
- //               default:
- //                   EnglishResult +=  e.Command + " " + e.Target ?? "" + " " + e.Value ?? "";
- //                   break;
-
- //           }
- //       }
-
 
     private (AstProgram ast, IEnumerable<CompileMessage> compileErrors) RunSingleFileScript(string script)
         {

@@ -1,18 +1,34 @@
-﻿Comment - # to end of line
+Wigwam language constructs (see README.md for full documentation)
+==================================================================
 
-Formal Parameter 
-Argument
-Description - at end of line, # to end of line.
+Lines are pipe-separated.  # starts a comment (at line start or end of line); \# is a literal hash.
 
-Command Definition - create a new command.     Name { Formal Parameter } [ Description ]
-Command - do something, e.g. click or echo.    Name { Argument } [ Description ]
-Control Declaration - define a control.        Name ( (Strategy Selector) | XPath | Css | Id) FriendlyName [ description ]
-Function Declaration - Start a func            Name { Formal Parameter } [ Description ]
-Instruction - command | function call
-Function Call - invoke a function              Name { Argument }
-Post Condition                                 Post Name Value
-Pre Condition                                  Pre Name Expected Value Comparison Method
-Test Declaration                               Test Name [ Description ]
-Url Declaration 
+Comment                # to end of line
+Description            end-of-line comment on a declaration/statement becomes its description
 
-Variable Decl
+Include                include | relative/path.stpp        (also: import, using)
+
+Test Declaration       test | Name                         [# description]
+Function Declaration   func | Name { | Parameter[=default] }   [# description]
+Instruction            Name { | Argument }                 command use or function call
+                       arguments are positional or named (Name = Value); a name is only
+                       recognised when it matches a declared parameter, so free text and
+                       URLs may contain ':' and '='
+
+Command Definition     command | Name { | Parameter[=default] }   [# description]
+Translation            emit | target | template            attached to the command definition
+                       directly above; template may contain '|'; placeholders:
+                       {param} default style, {param:raw} verbatim, {param:literal} string
+                       literal, {{ and }} literal braces
+
+Control Declaration    control | Name | id=X / css=X / xpath=X / strategy=S | selector=X
+                                | friendly name = ...      [# description]
+
+Pre Condition          pre | Variable | Value [| Comparison]    inside a function
+                       comparisons: equals, not equals, contains, not contains, regex
+Post Condition         post | Variable | Value                  inside a function
+
+Variables              ${name} refers to a function parameter or, if no parameter matches,
+                       a declared control
+
+Not yet implemented:   url declarations, variable declarations, if/while blocks
